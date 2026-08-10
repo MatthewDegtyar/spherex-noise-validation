@@ -10,10 +10,14 @@ Two results, both reproducible from the scripts here:
 **1. A detection threshold tuned on Gaussian noise misfires on real sky data.**
 A small CNN was trained to find point sources in image cutouts, with its detection
 threshold calibrated to allow a 1% false-alarm rate on simulated Gaussian noise.
-Run against real SPHEREx blank sky it fired **3.6× more false detections than
+Run against real SPHEREx blank sky it fired **about 3× more false detections than
 allowed**, because real sky data carries heavier tails than a Gaussian. Rebuilding
-the training data from noise statistics measured off the telescope cut the error
-to **1.1×**.
+the training data from noise statistics measured off the telescope **roughly halved
+the error**, to 1.4×.
+
+Both figures are quoted at the training length a held-out validation set identified
+as optimal (50 epochs). Across 4 to 50 epochs the Gaussian arm ranges 2.97–3.89×
+and the measured arm 0.91–1.39×; `scripts/07` and `scripts/09` produce that curve.
 
 **2. An apparent 8% discrepancy with the published uncertainties was not real.**
 Measured across 110,767 source-free cutouts, the noise appeared narrower than the
@@ -109,19 +113,35 @@ the entire bias in the centring step.
 
 ### Sim-to-real
 
+At the validated optimum (50 epochs):
+
 | amplitude | simulator | target FPR | realised on real data | ratio |
 |---|---|---|---|---|
-| 3σ | naive Gaussian | 1% | 2.85% | 2.85× |
-| 3σ | calibrated | 1% | 0.95% | 0.95× |
-| 5σ | naive Gaussian | 1% | 3.73% | 3.73× |
-| 5σ | calibrated | 1% | 0.92% | 0.92× |
-| 8σ | naive Gaussian | 1% | 4.12% | 4.12× |
-| 8σ | calibrated | 1% | 1.33% | 1.33× |
+| 3σ | naive Gaussian | 1% | 2.35% | 2.35× |
+| 3σ | calibrated | 1% | 1.27% | 1.27× |
+| 5σ | naive Gaussian | 1% | 3.62% | 3.62× |
+| 5σ | calibrated | 1% | 1.47% | 1.47× |
+| 8σ | naive Gaussian | 1% | 2.95% | 2.95× |
+| 8σ | calibrated | 1% | 1.43% | 1.43× |
 
-Means: **naive 3.57×, calibrated 1.07×**. The inflation grows as the threshold
-tightens (2.85 → 3.73 → 4.12), which is the expected signature of a tail mismatch:
-a threshold is a statement about a tail, so misstating the tail gets worse the
-further into it you go.
+Means: **naive 2.97×, calibrated 1.39×**, so correcting the noise model roughly
+halves the calibration error.
+
+### Sensitivity to training length
+
+| epochs | Gaussian | measured | gap |
+|---|---|---|---|
+| 4 | 3.89× | 0.91× | 4.30× |
+| 8 | 3.57× | 1.07× | 3.34× |
+| 16 | 3.18× | 1.29× | 2.47× |
+| 30 | 2.98× | 1.28× | 2.32× |
+| **50** (optimum) | **2.97×** | **1.39×** | **2.14×** |
+
+Both curves flatten by epoch 30. The Gaussian arm never approaches its target and
+the gap never closes, but the size of the effect does drift, so the qualitative
+result is robust and the precise figure is not. An earlier version of this README
+quoted 3.6× and 1.1×, measured at 8 epochs, which a validation curve later showed
+was about six times shorter than optimal.
 
 ---
 
@@ -143,7 +163,8 @@ further into it you go.
 
 1. One camera (D1, 0.75–1.11 µm), one sky field (North Ecliptic Pole), four
    exposures. D1 is not guaranteed to be representative of the other five.
-2. One CNN architecture, one seed, no hyperparameter search.
+2. One CNN architecture, one seed, no hyperparameter search. Training length was
+   validated (scripts 06 and 08); nothing else was.
 3. Three source amplitudes; the quoted 3.6× and 1.1× are means and the spread is
    real (2.85–4.12 and 0.92–1.33).
 4. Neither simulator reproduces spatial correlation, for which there is independent

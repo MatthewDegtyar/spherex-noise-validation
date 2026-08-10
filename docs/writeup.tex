@@ -69,7 +69,7 @@ them?
 A small neural network was trained to spot faint point sources in image cutouts. Its
 detection threshold was calibrated, in the standard way described above, to raise a
 false alarm on 1\% of empty images. Run against real SPHEREx sky, it raised false
-alarms on 3.6\% of empty images instead of 1\%.
+alarms on 3.0\% of empty images instead of 1\%.
 
 The threshold arithmetic was not wrong. The noise it had been calibrated against was
 wrong. Real sky data contains rare extreme pixels far more often than the simple
@@ -77,7 +77,11 @@ bell-curve noise the simulation assumed, and a threshold is a statement about
 exactly those rare events.
 
 Rebuilding the training images using noise statistics measured from the telescope
-itself brought the realised rate to 1.1\%, close to the intended 1\%.
+itself brought the realised rate to 1.4\%, roughly halving the error.
+
+Those two figures are quoted at the training length that a held-out validation set
+identified as optimal. Section 4 shows how they move across other training lengths,
+and why the first version of this document quoted 3.6\% and 1.1\% instead.
 
 The interesting part of this work is not the network, which is deliberately small
 and untuned. It is the data preparation: the sequence of decisions that turns raw
@@ -238,11 +242,40 @@ detection threshold is a statement about exactly that part of the distribution.
 
 \textit{Task.} Given an $8\times8$ cutout, decide whether a point source is present.
 
-\textit{Network.} Two convolutional layers (16 then 32 channels), global average
-pooling, two fully connected layers, 5,889 parameters in total. Adam optimiser,
-learning rate $2\times10^{-3}$, 8 epochs, 40,000 training cutouts. No architecture
-search, no hyperparameter tuning, one random seed. It is deliberately plain, because
-the experiment is about the training data rather than the model.
+\textit{Network.} 5,889 parameters in total:
+
+\begin{center}\small
+\begin{tabular}{@{}llr@{}}
+\toprule
+layer & output shape & parameters \\
+\midrule
+Conv2d, $1\to16$ channels, $3\times3$ & $16\times8\times8$ & 160 \\
+Conv2d, $16\to32$ channels, $3\times3$ & $32\times8\times8$ & 4,640 \\
+Global average pool & $32$ & 0 \\
+Linear, $32\to32$ & $32$ & 1,056 \\
+Linear, $32\to1$ & $1$ & 33 \\
+\midrule
+ & total & 5,889 \\
+\bottomrule
+\end{tabular}
+\end{center}
+
+Two design choices are worth explaining, because neither is arbitrary.
+
+\textit{Why only two convolutional layers.} Two stacked $3\times3$ filters give each
+output a $5\times5$ view of the input, and the global average pool that follows then
+sees the whole $8\times8$ patch. Every output already depends on every input pixel,
+so a third layer would add parameters without extending reach.
+
+\textit{Why global average pooling rather than flattening.} Pooling across the
+spatial dimensions makes the answer independent of where in the patch the source
+sits. This is deliberate: the injected sources are jittered by $\pm1$ pixel
+precisely so the network cannot memorise a location, and flattening would have let
+it learn position-specific weights and take that shortcut.
+
+Trained with Adam at learning rate $2\times10^{-3}$, batch size 256, on 40,000
+cutouts, with one random seed and no architecture search. It is deliberately plain,
+because the experiment is about the training data rather than the model.
 
 \textit{Training data.} Synthetic noise cutouts, half with an artificial point
 source added at a known brightness (3, 5 or 8 error bars) and half without, with the
@@ -278,6 +311,85 @@ nothing in the procedure gives any warning.
 \end{keybox}
 
 %--------------------------------------------------------------------------
+\section{How long to train, and does it matter}
+
+The first version of this experiment used 8 training epochs. That number was
+chosen by guess, not by measurement, so it was checked afterwards.
+
+\subsection{Where the training should actually stop}
+
+The network was trained far past 8 epochs while its performance was tracked on a
+held-out set of 20,000 cutouts drawn from the same simulator, stopping when no
+improvement had appeared for 12 consecutive epochs and keeping the weights from the
+best epoch.
+
+\begin{figure}[h]
+\centering
+\includegraphics[width=\textwidth]{figures/fig4_training_curves.png}
+\caption{Solid lines are held-out validation loss, dashed lines are training loss.
+The dotted vertical line marks the 8 epochs originally used. Both arms are still
+improving well past that point, reaching their best validation loss around epoch 50.
+Beyond the optimum the training loss keeps falling while validation loss rises,
+which is the signature of overfitting.}
+\end{figure}
+
+\begin{center}
+\begin{tabular}{@{}lcccc@{}}
+\toprule
+training noise & best epoch & validation loss & validation AUC & overfitting gap \\
+\midrule
+Gaussian & 50 & 0.4350 & 0.8790 & $+0.0146$ \\
+measured & 51 & 0.4639 & 0.8621 & $+0.0249$ \\
+\bottomrule
+\end{tabular}
+\end{center}
+
+So 8 epochs was roughly six times too short. Overfitting does eventually appear:
+past the optimum, validation loss climbs by 5.6\% and 2.6\% respectively over the
+following twelve epochs. Reassuringly, both arms bottom out at almost the same
+epoch even though each was allowed to stop independently, so the original common
+schedule was not quietly favouring one side.
+
+\subsection{Does the headline number depend on this}
+
+Yes, partly. The whole experiment was rerun at several training lengths.
+
+\begin{figure}[h]
+\centering
+\includegraphics[width=0.82\textwidth]{figures/fig5_epoch_sensitivity.png}
+\caption{Realised false-alarm rate on real sky, divided by the intended rate, as a
+function of training length. The Gaussian-trained network drifts downward and the
+measured-noise network drifts upward, so the gap between them narrows as training
+continues. It does not close.}
+\end{figure}
+
+Across training lengths of 4, 8, 16, 30 and 50 epochs, the Gaussian-trained network
+overshoots its target by between $3.89\times$ and $2.97\times$, and the
+measured-noise network stays between $0.91\times$ and $1.39\times$.
+
+Both curves flatten. The Gaussian arm settles near $2.97\times$ by epoch 30 and does
+not move again, so this is not an unbounded drift that would keep eroding the result
+with more training. The gap between the two never closes: its narrowest value, at
+the optimum, is $2.14\times$.
+
+What does not survive is the precision of the original figure. An earlier version of
+this document quoted $3.6\times$ and $1.1\times$, measured at 8 epochs, which is
+near the favourable end of the range and at a training length now known to be six
+times too short. The numbers reported here are taken at the validated optimum
+instead.
+
+The reason for the drift is worth stating. A longer-trained network is a better
+detector, and a better detector makes fuller use of the tail structure in its
+training noise. That helps the Gaussian arm slightly, because its threshold is being
+set on a distribution whose tails are too thin in a consistent way. It hurts the
+measured arm slightly, because that simulator reproduces only about half the real
+tail weight (Section 6), so a network that leans harder on tails is more exposed to
+what is still missing.
+
+The results below are quoted at the measured optimum rather than at the original
+guess.
+
+%--------------------------------------------------------------------------
 \section{Results}
 
 \begin{figure}[h]
@@ -289,29 +401,33 @@ overshoots the target by $3.6\times$, training on measured noise lands at
 $1.1\times$.}
 \end{figure}
 
+At the optimal training length identified in Section 4:
+
 \begin{center}
 \begin{tabular}{@{}ccccc@{}}
 \toprule
 source brightness & training noise & target & realised on real sky & ratio \\
 \midrule
-3 error bars & Gaussian & 1\% & 2.85\% & $2.85\times$ \\
-3 error bars & measured & 1\% & 0.95\% & $0.95\times$ \\
-5 error bars & Gaussian & 1\% & 3.73\% & $3.73\times$ \\
-5 error bars & measured & 1\% & 0.92\% & $0.92\times$ \\
-8 error bars & Gaussian & 1\% & 4.12\% & $4.12\times$ \\
-8 error bars & measured & 1\% & 1.33\% & $1.33\times$ \\
+3 error bars & Gaussian & 1\% & 2.35\% & $2.35\times$ \\
+3 error bars & measured & 1\% & 1.27\% & $1.27\times$ \\
+5 error bars & Gaussian & 1\% & 3.62\% & $3.62\times$ \\
+5 error bars & measured & 1\% & 1.47\% & $1.47\times$ \\
+8 error bars & Gaussian & 1\% & 2.95\% & $2.95\times$ \\
+8 error bars & measured & 1\% & 1.43\% & $1.43\times$ \\
 \midrule
-\multicolumn{3}{r}{mean, Gaussian training} & & $3.57\times$ \\
-\multicolumn{3}{r}{mean, measured training} & & $1.07\times$ \\
+\multicolumn{3}{r}{mean, Gaussian training} & & $2.97\times$ \\
+\multicolumn{3}{r}{mean, measured training} & & $1.39\times$ \\
 \bottomrule
 \end{tabular}
 \end{center}
 
-The error grows as the threshold tightens, from $2.85\times$ to $3.73\times$ to
-$4.12\times$ as the target sources get brighter. This is the expected signature of a
-tail mismatch. A brighter source lets the threshold sit higher, further into the
-tail, which is exactly where the bell curve and the real data disagree most. The
-pattern is a consistency check on the explanation rather than a curiosity.
+Correcting the training noise roughly halves the calibration error, from about three
+times the intended false-alarm rate to about $1.4$ times it.
+
+The Gaussian-trained network misses its target at every source brightness, and by a
+wide margin. The measured-noise network is consistently close to target but sits a
+little above it, which Section 4 attributes to the simulator reproducing only about
+half the real tail weight.
 
 %--------------------------------------------------------------------------
 \section{Limits of the result}

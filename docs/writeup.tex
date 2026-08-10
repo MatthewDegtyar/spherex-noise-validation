@@ -27,30 +27,69 @@
 \maketitle
 \vspace{-2em}
 
-\section*{Summary}
+%--------------------------------------------------------------------------
+\section*{The problem, in plain terms}
 
-A neural network was trained to spot faint objects in telescope images. Its
-detection threshold was tuned so that it would raise a false alarm on 1\% of empty
-images --- the standard way such a threshold is set, using simulated sensor noise,
-because the truth is not available on real data.
+Every measurement a telescope makes comes with a second number attached: an
+estimate of how far off that measurement might be. Astronomers call it an error
+bar. If a pixel reads 100 units with an error bar of 5, the telescope is saying the
+true value is probably within a few units of 100.
 
-Run against real SPHEREx sky, it raised false alarms on \textbf{3.6\% of empty
-images instead of 1\%}. The threshold was not wrong arithmetically; the noise it
-had been tuned against was wrong. Rebuilding the training images using noise
-statistics measured from the telescope itself brought the realised rate to
-\textbf{1.1\%}.
+Those error bars are not decoration. They decide what counts as a discovery. When a
+survey searches its images for galaxies, it cannot simply flag every bright pixel,
+because random noise produces bright pixels too. Instead it sets a threshold: call
+something an object only if it stands out by more than a few times the error bar.
+Choose the threshold well and you catch real objects while rarely being fooled.
+Choose it badly and your catalogue fills with things that are not there.
 
-The interesting part is not the network, which is deliberately small and untuned.
-It is the data preparation: turning raw satellite pixels into something whose
-correct answer is known in advance.
+Here is the difficulty. The threshold has to be set in advance, and it has to be set
+using a simulation, because on real sky nobody knows which faint smudges are real.
+So the procedure is: simulate what pure noise looks like, find the level that noise
+alone almost never exceeds, and adopt that level as the threshold.
+
+That procedure inherits every flaw in the simulation. If the simulated noise is
+tamer than the real thing, the threshold will be set too low, and the survey will
+report more false objects than it believes it is reporting. Nothing in the procedure
+warns you. The false-alarm rate is predicted, never measured, because measuring it
+would require the very truth you do not have.
+
+\subsection*{What this project asks}
+
+NASA's SPHEREx space telescope publishes an error bar for every pixel of every
+image it releases. This project asks two questions:
+
+\begin{enumerate}
+\item Do those published error bars describe the real behaviour of the data?
+\item If not, what does the discrepancy cost a machine learning system that trusts
+them?
+\end{enumerate}
+
+\subsection*{What was found}
+
+A small neural network was trained to spot faint point sources in image cutouts. Its
+detection threshold was calibrated, in the standard way described above, to raise a
+false alarm on 1\% of empty images. Run against real SPHEREx sky, it raised false
+alarms on 3.6\% of empty images instead of 1\%.
+
+The threshold arithmetic was not wrong. The noise it had been calibrated against was
+wrong. Real sky data contains rare extreme pixels far more often than the simple
+bell-curve noise the simulation assumed, and a threshold is a statement about
+exactly those rare events.
+
+Rebuilding the training images using noise statistics measured from the telescope
+itself brought the realised rate to 1.1\%, close to the intended 1\%.
+
+The interesting part of this work is not the network, which is deliberately small
+and untuned. It is the data preparation: the sequence of decisions that turns raw
+satellite pixels into something whose correct answer is known in advance. That is
+what the rest of this document describes.
 
 %--------------------------------------------------------------------------
 \section{Preparing the data}
 
 \subsection{Step 1: divide every pixel by its own error bar}
 
-SPHEREx publishes, with every image, a per-pixel estimate of how uncertain that
-pixel is. So for each pixel we compute
+For each pixel we compute
 
 \begin{equation*}
   z \;=\; \frac{\text{measured brightness} \;-\; \text{modelled foreground}}
@@ -58,13 +97,13 @@ pixel is. So for each pixel we compute
 \end{equation*}
 
 On empty sky the true brightness is zero, so the numerator is pure noise. Dividing
-by the claimed uncertainty gives a number that should be around 1 if the claim is
-accurate, and much larger if the pixel is noisier than advertised.
+by the claimed uncertainty gives a number that should be around 1 in size if the
+claim is accurate, and much larger if the pixel is noisier than advertised.
 
 \begin{keybox}
-\textbf{Why this particular transformation.} It makes the correct answer known in
+\textit{Why this particular transformation.} It makes the correct answer known in
 advance. If the published error bars are right, then $z$ follows a standard bell
-curve --- mean 0, width 1 --- \emph{by construction}.
+curve, mean 0 and width 1, by construction.
 
 This matters for what comes later. When the network is trained on ``simulated
 Gaussian noise'', that simulation is not a convenient strawman chosen to be beaten.
@@ -75,67 +114,66 @@ uncertainties are incomplete.
 
 \subsection{Step 2: throw out every pixel that is not empty sky}
 
-The mission tags each pixel with quality flags. Which to drop is a judgement call,
-and two of them mattered more than the rest.
+The mission tags each pixel with quality flags. Deciding which to drop is a
+judgement call, and two of those decisions mattered more than the rest.
 
-\textbf{Dropped: pixels containing known objects.} One flag marks ``pixel mapped to
-a known source'' --- a real star or galaxy. It is not a defect flag, and it covers
-about \textbf{30\% of all pixels}. Leaving those in would mean measuring galaxies
-and calling the result noise. An earlier version of this analysis did exactly that
-and got an answer roughly 30\% wrong, in the wrong direction.
+\textit{Dropped: pixels containing known objects.} One flag marks ``pixel mapped to
+a known source'', meaning a real star or galaxy sits there. It is not a defect flag,
+and it covers about 30\% of all pixels. Leaving those in would mean measuring
+galaxies and calling the result noise. An earlier version of this analysis did
+exactly that and got an answer roughly 30\% wrong, in the wrong direction.
 
-\textbf{Kept: pixels the pipeline itself flagged as statistical outliers.} This one
-is counter-intuitive. The mission flags any pixel deviating by more than a few
-times \emph{its own published error bar}. Removing those would delete precisely the
-pixels that disagreed with the error bars --- from a test whose whole purpose is to
-check the error bars. That is circular, so they stay in.
+\textit{Kept: pixels the pipeline itself flagged as statistical outliers.} This one
+is counter-intuitive. The mission flags any pixel deviating by more than a few times
+its own published error bar. Removing those would delete precisely the pixels that
+disagreed with the error bars, from a test whose whole purpose is to check the error
+bars. That is circular reasoning, so they stay in.
 
 Eight further flag types (dead pixels, saturation, missing data and so on) were
 dropped as unusable. After all of this, about 70\% of pixels survive.
 
 \subsection{Step 3: cut into small patches, and require every pixel to be clean}
 
-The network sees $8 \times 8$ pixel cutouts. A cutout is kept only if
-\emph{every one} of its 64 pixels passed the flag test, so the input array has no
-holes to fill in.
+The network sees $8 \times 8$ pixel cutouts. A cutout is kept only if every one of
+its 64 pixels passed the flag test, so the input array has no holes to fill in.
 
-$8 \times 8$ was not a free choice. With roughly 30\% of pixels belonging to known
-objects, a fully clean $32 \times 32$ cutout does not exist --- measured directly,
-\textbf{zero out of 3,969} per exposure. Even $16 \times 16$ yields only 17 per
-exposure. The patch size was reduced rather than weakening the cleanliness
-requirement, which would have quietly readmitted galaxies.
+The size was not a free choice. With roughly 30\% of pixels belonging to known
+objects, a fully clean $32 \times 32$ cutout does not exist. Measured directly, zero
+out of 3,969 per exposure. Even $16 \times 16$ yields only 17 per exposure. The
+patch size was reduced rather than weakening the cleanliness requirement, which
+would have quietly readmitted galaxies into the noise sample.
 
 \begin{figure}[h]
 \centering
 \includegraphics[width=0.78\textwidth]{figures/fig3_funnel.png}
-\caption{About 7\% of pixels survive into the training data: 70\% pass the flag
-tests, but only a tenth of those sit inside a cutout where \emph{all} 64 pixels are
-clean. Requiring a fully clean contiguous cutout does real work beyond flag
-filtering --- it selects sky that is genuinely blank.}
+\caption{About 7\% of pixels survive into the training data. 70\% pass the flag
+tests, but only a tenth of those sit inside a cutout where all 64 pixels are clean.
+Requiring a fully clean contiguous cutout does real work beyond flag filtering: it
+selects sky that is genuinely blank.}
 \end{figure}
 
 \subsection{Step 4: subtract each patch's own background level}
 
-The foreground subtracted in Step 1 is a \emph{model} of the zodiacal light --- dust
-in the solar system --- not a measurement. Models have errors, and this one runs in
-a consistent direction: across the six cameras, the leftover offset is
-\textbf{$+1.6$ to $+4.1$ error bars}, meaning the model systematically
+The foreground subtracted in Step 1 is a model of the zodiacal light, meaning dust
+scattered through the solar system. It is a model, not a measurement, and models
+have errors. This one errs in a consistent direction: across the six cameras the
+leftover offset runs from $+1.6$ to $+4.1$ error bars, so the model systematically
 under-predicts the sky.
 
 Left alone, a neural network would happily learn to detect that offset instead of
 detecting sources. So each cutout has its own median subtracted before use.
 
 \begin{keybox}
-\textbf{This step is not free, and the cost is measured rather than assumed.}
+\textit{This step is not free, and the cost was measured rather than assumed.}
 Subtracting a level estimated from the same 64 pixels slightly shrinks their
-apparent spread. Feeding the whole pipeline synthetic noise of \emph{known} width
-shows it returns 0.982 instead of 1.000 --- a 1.8\% bias that belongs to the
-measuring procedure, not to the telescope.
+apparent spread. Feeding the whole pipeline synthetic noise of known width shows it
+returns 0.982 instead of 1.000, a 1.8\% bias belonging to the measuring procedure
+rather than to the telescope.
 
-That bias is why a separate, apparently interesting result --- that the published
-error bars looked about 8\% too large --- was \textbf{retracted before being
-reported}. The effect was within the range the measurement tool produces on data
-that is correct by construction.
+That bias is why a separate and apparently interesting result, that the published
+error bars looked about 8\% too large, was retracted before being reported. The
+effect was within the range the measurement tool produces on data that is correct
+by construction.
 \end{keybox}
 
 \subsection{What comes out}
@@ -150,9 +188,9 @@ measurements divided by the error bars the mission published for those same pixe
 \centering
 \includegraphics[width=\textwidth]{figures/fig1_distribution.png}
 \caption{Real SPHEREx empty sky (solid red) against a bell curve of the same width
-(dashed blue). Left: the cores are indistinguishable. Right, on a logarithmic scale:
-beyond about 3 error bars the real data pulls far above the bell curve. Past the
-$5\sigma$ mark the gap is roughly a factor of a thousand.}
+(dashed blue). Left: the cores are indistinguishable. Right, on a logarithmic
+scale: beyond about 3 error bars the real data pulls far above the bell curve. Past
+the $5\sigma$ mark the gap is roughly a factor of a thousand.}
 \end{figure}
 
 \begin{center}
@@ -162,7 +200,7 @@ $5\sigma$ mark the gap is roughly a factor of a thousand.}
 \midrule
 width & 0.916 & 1.0 \\
 fraction beyond 3 error bars & 0.61\% & 0.27\% \\
-\textbf{fraction beyond 5 error bars} & \textbf{0.137\%} & \textbf{0.0000573\%} \\
+fraction beyond 5 error bars & 0.137\% & 0.0000573\% \\
 \bottomrule
 \end{tabular}
 \end{center}
@@ -175,45 +213,45 @@ detection threshold is a statement about exactly that part of the distribution.
 
 \subsection{Setup}
 
-\textbf{Task.} Given an $8\times8$ cutout, decide whether a point source is present.
+\textit{Task.} Given an $8\times8$ cutout, decide whether a point source is present.
 
-\textbf{Network.} Two convolutional layers (16 then 32 channels), global average
-pooling, two fully connected layers. \textbf{5,889 parameters.} Adam, learning rate
-$2\times10^{-3}$, 8 epochs, 40,000 training cutouts. No architecture search, no
-hyperparameter tuning, one random seed. It is deliberately plain --- the experiment
-is about the training data, not the model.
+\textit{Network.} Two convolutional layers (16 then 32 channels), global average
+pooling, two fully connected layers, 5,889 parameters in total. Adam optimiser,
+learning rate $2\times10^{-3}$, 8 epochs, 40,000 training cutouts. No architecture
+search, no hyperparameter tuning, one random seed. It is deliberately plain, because
+the experiment is about the training data rather than the model.
 
-\textbf{Training data.} Synthetic noise cutouts, half with an artificial point
-source added at a known brightness (3, 5 or 8 error bars), half without, with the
+\textit{Training data.} Synthetic noise cutouts, half with an artificial point
+source added at a known brightness (3, 5 or 8 error bars) and half without, with the
 source position jittered by $\pm1$ pixel so the network cannot memorise a location.
 
-\textbf{Two versions of the training noise.}
+\textit{Two versions of the training noise.}
 \begin{itemize}
-\item \emph{Gaussian} --- a plain bell curve. Again: this is what the mission's
-published error bars claim the noise is.
-\item \emph{Measured} --- a heavy-tailed distribution matched to the width, tail
-weight and rare-outlier rate actually measured in Section 2.
+\item Gaussian: a plain bell curve. Again, this is what the mission's published
+error bars claim the noise is.
+\item Measured: a heavy-tailed distribution matched to the width, tail weight and
+rare-outlier rate actually observed in Section 2.
 \end{itemize}
 
 \subsection{The experiment}
 
 \begin{enumerate}
 \item Train the network on one of the two synthetic noise types.
-\item Generate fresh cutouts \emph{from the same simulator}, and set the detection
+\item Generate fresh cutouts from the same simulator, and set the detection
 threshold at the level where exactly 1\% of the empty ones are falsely flagged.
-\item Apply that unchanged threshold to \textbf{real} SPHEREx empty sky.
-\item Measure how often it actually falsely fires.
+\item Apply that unchanged threshold to real SPHEREx empty sky.
+\item Measure how often it actually fires falsely.
 \end{enumerate}
 
 Steps 2 and 3 differ in one respect only: where the noise came from. Same network,
 same threshold, same injected sources, same preprocessing.
 
 \begin{keybox}
-\textbf{Why calibrate the threshold on simulation at all?} Because that is the only
+\textit{Why calibrate the threshold on simulation at all?} Because that is the only
 option available in practice. On real sky nobody knows which faint blips are real
-objects, so the false-alarm rate cannot be measured directly --- it has to be
-predicted from simulation. If the simulated noise is wrong, the threshold is wrong,
-and nothing in the procedure gives any warning.
+objects, so the false-alarm rate cannot be measured directly. It has to be predicted
+from simulation. If the simulated noise is wrong, the threshold is wrong, and
+nothing in the procedure gives any warning.
 \end{keybox}
 
 %--------------------------------------------------------------------------
@@ -223,8 +261,8 @@ and nothing in the procedure gives any warning.
 \centering
 \includegraphics[width=\textwidth]{figures/fig2_results.png}
 \caption{Left: realised false-alarm rate on real sky, against the 1\% design target
-(dashed). Right: averaged over source brightness. Training on Gaussian noise
-overshoots the target by $3.6\times$; training on measured noise lands at
+(dashed line). Right: averaged over source brightness. Training on Gaussian noise
+overshoots the target by $3.6\times$, training on measured noise lands at
 $1.1\times$.}
 \end{figure}
 
@@ -240,43 +278,43 @@ source brightness & training noise & target & realised on real sky & ratio \\
 8 error bars & Gaussian & 1\% & 4.12\% & $4.12\times$ \\
 8 error bars & measured & 1\% & 1.33\% & $1.33\times$ \\
 \midrule
-\multicolumn{3}{r}{\textbf{mean, Gaussian training}} & & $\mathbf{3.57\times}$ \\
-\multicolumn{3}{r}{\textbf{mean, measured training}} & & $\mathbf{1.07\times}$ \\
+\multicolumn{3}{r}{mean, Gaussian training} & & $3.57\times$ \\
+\multicolumn{3}{r}{mean, measured training} & & $1.07\times$ \\
 \bottomrule
 \end{tabular}
 \end{center}
 
-\textbf{The error grows as the threshold tightens} --- $2.85 \to 3.73 \to 4.12$ as
-the target sources get brighter. This is the expected signature of a tail mismatch.
-A brighter source lets the threshold sit higher, further into the tail, which is
-exactly where the bell curve and the real data disagree most. The pattern is a
-consistency check on the explanation, not a curiosity.
+The error grows as the threshold tightens, from $2.85\times$ to $3.73\times$ to
+$4.12\times$ as the target sources get brighter. This is the expected signature of a
+tail mismatch. A brighter source lets the threshold sit higher, further into the
+tail, which is exactly where the bell curve and the real data disagree most. The
+pattern is a consistency check on the explanation rather than a curiosity.
 
 %--------------------------------------------------------------------------
 \section{Limits of the result}
 
-Stated because they are the questions a careful reader asks first.
+Stated here because they are the questions a careful reader asks first.
 
 \begin{itemize}
-\item \textbf{The rebuilt training noise is not a perfect match.} It reproduces the
+\item \textit{The rebuilt training noise is not a perfect match.} It reproduces the
 width and the rare-outlier rate well, but only about half the tail weight, because
 the heavy-tailed distribution used becomes mathematically unstable if pushed
-further. So the honest reading is that \emph{approximately} correcting the tails
-recovers most of the calibration --- not that the noise has been faithfully
-modelled. This is printed by the code, not buried.
-\item \textbf{The tails are a property of the data, not proven to be a property of
+further. The honest reading is that approximately correcting the tails recovers most
+of the calibration, not that the noise has been faithfully modelled. The code prints
+this comparison rather than burying it.
+\item \textit{The tails are a property of the data, not proven to be a property of
 the sensor.} The cutouts exclude known objects, but whether the leftover tail is
-detector behaviour or undetected faint galaxies is unresolved --- and the evidence
-is genuinely mixed across the six cameras. It does not affect the false-alarm
-result, which depends only on the tails being present.
-\item \textbf{Scope.} One camera, one patch of sky, four exposures, one network
+detector behaviour or undetected faint galaxies is unresolved, and the evidence is
+genuinely mixed across the six cameras. This does not affect the false-alarm result,
+which depends only on the tails being present.
+\item \textit{Scope.} One camera, one patch of sky, four exposures, one network
 architecture, one seed, three source brightnesses. The quoted $3.6\times$ and
-$1.1\times$ are averages, and the spread behind them is real ($2.85$--$4.12$ and
-$0.92$--$1.33$).
-\item \textbf{False-alarm rate must always be quoted with completeness.} The
-Gaussian-trained network detects slightly \emph{more} real sources --- but only
-because its threshold ended up looser. It is sitting at a different point on the
-same trade-off curve, not detecting better.
+$1.1\times$ are averages, and the spread behind them is real, from $2.85$ to $4.12$
+and from $0.92$ to $1.33$.
+\item \textit{False-alarm rate must always be quoted alongside completeness.} The
+Gaussian-trained network detects slightly more real sources, but only because its
+threshold ended up looser. It is sitting at a different point on the same trade-off
+curve, not detecting better.
 \end{itemize}
 
 %--------------------------------------------------------------------------
@@ -293,8 +331,8 @@ with the repository, so nothing needs downloading.
 \end{verbatim}
 
 \noindent
-\texttt{docs/SOURCES.md} lists every external fact with its citation, marks which
-were read from primary sources, and records the claims withdrawn or narrowed during
-development.
+The file \texttt{docs/SOURCES.md} lists every external fact with its citation, marks
+which were read from primary sources, and records the claims withdrawn or narrowed
+during development.
 
 \end{document}

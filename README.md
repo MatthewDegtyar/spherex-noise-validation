@@ -68,7 +68,12 @@ python scripts/01_extract.py --detector 1 --epochs 4   # needs awscli
 
 ## Results
 
-### Real noise, D1
+### Real noise
+
+All measurements below use **camera D1**, one of SPHEREx's six detector arrays,
+covering roughly 0.75 to 1.11 µm at 6.2 arcsec per pixel. Four exposures of the
+North Ecliptic Pole deep field. The other five cameras were measured for the width
+comparison but were not run through the network experiment.
 
 | quantity | measured | value under a correct noise model |
 |---|---|---|
@@ -136,7 +141,8 @@ further into it you go.
 
 ## Known limitations
 
-1. One detector, one sky field, four exposures.
+1. One camera (D1, 0.75–1.11 µm), one sky field (North Ecliptic Pole), four
+   exposures. D1 is not guaranteed to be representative of the other five.
 2. One CNN architecture, one seed, no hyperparameter search.
 3. Three source amplitudes; the quoted 3.6× and 1.1× are means and the spread is
    real (2.85–4.12 and 0.92–1.33).
@@ -158,10 +164,10 @@ spherex_noise/
   stats.py       robust width, winsorized kurtosis, block bootstrap
   nulltest.py    validation of the measurement tool against known input
   simtoreal.py   simulators, CNN, threshold calibration
-scripts/         01 extract, 02 measure, 03 null test, 04 sim-to-real
+scripts/         01 extract, 02 measure, 03 null test, 04 sim-to-real, 05 figures
 data/            D1_blocks.npz (ships), plus manifests written by 01
 results/         CSV and JSON outputs
-docs/SOURCES.md  every external fact with its citation
+docs/            writeup.pdf, SOURCES.md, figures/
 ```
 
 ## Data

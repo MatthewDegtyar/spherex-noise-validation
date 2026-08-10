@@ -87,6 +87,28 @@ what the rest of this document describes.
 %--------------------------------------------------------------------------
 \section{Preparing the data}
 
+\subsection{Which data, specifically}
+
+SPHEREx carries six separate cameras, referred to as D1 through D6, each a
+$2040\times2040$ pixel infrared detector. They do not all see the same colours: a
+prism-like filter sitting above each array splits incoming light so that every
+camera covers its own slice of the infrared spectrum, and position on the array
+corresponds to wavelength.
+
+Everything in this document uses \textit{camera D1}, which covers roughly 0.75 to
+1.11 microns. That is just beyond the reddest light the human eye can see. Each
+pixel views about 6.2 arcseconds of sky, which is coarse by the standards of
+imaging telescopes and is why the point sources in Section 4 occupy roughly one
+pixel.
+
+The images are four separate exposures of the North Ecliptic Pole, a patch of sky
+that SPHEREx revisits often because of the way its orbit and scan pattern work.
+All of it is public data from the mission's second quick release, downloadable
+without credentials.
+
+Where the six cameras are compared against each other, as in Step 4 below, that is
+stated explicitly. Every other number refers to D1 alone.
+
 \subsection{Step 1: divide every pixel by its own error bar}
 
 For each pixel we compute
@@ -178,8 +200,9 @@ by construction.
 
 \subsection{What comes out}
 
-19,304 cutouts of genuinely empty SPHEREx sky, each an $8\times8$ grid of real
-measurements divided by the error bars the mission published for those same pixels.
+19,304 cutouts of genuinely empty sky from camera D1, each an $8\times8$ grid of
+real measurements divided by the error bars the mission published for those same
+pixels.
 
 %--------------------------------------------------------------------------
 \section{What the real noise looks like}
@@ -307,8 +330,10 @@ the sensor.} The cutouts exclude known objects, but whether the leftover tail is
 detector behaviour or undetected faint galaxies is unresolved, and the evidence is
 genuinely mixed across the six cameras. This does not affect the false-alarm result,
 which depends only on the tails being present.
-\item \textit{Scope.} One camera, one patch of sky, four exposures, one network
-architecture, one seed, three source brightnesses. The quoted $3.6\times$ and
+\item \textit{Scope.} One camera (D1, 0.75 to 1.11 microns), one patch of sky (the
+North Ecliptic Pole), four exposures, one network architecture, one seed, three
+source brightnesses. The other five cameras were measured but were not run through
+the network experiment, and D1 is not guaranteed to be representative of them. The quoted $3.6\times$ and
 $1.1\times$ are averages, and the spread behind them is real, from $2.85$ to $4.12$
 and from $0.92$ to $1.33$.
 \item \textit{False-alarm rate must always be quoted alongside completeness.} The

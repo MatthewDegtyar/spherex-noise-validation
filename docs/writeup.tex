@@ -336,13 +336,21 @@ curves have flattened. Middle: the difference between the two, which is where th
 overfitting shows. Right: detection performance, which flattens by about epoch 30.}
 \end{figure}
 
+The circles in the figure mark that stopping point: epoch 50 for the
+Gaussian-trained network and epoch 51 for the measured-noise one. It is the same
+epoch in all three panels, and each panel simply shows a different quantity at it.
+The table below lists what those circles read.
+
 \begin{center}
 \begin{tabular}{@{}lcccc@{}}
 \toprule
-training noise & best epoch & validation loss & validation AUC & overfitting gap \\
+ & & \multicolumn{3}{c}{value at that epoch} \\
+\cmidrule(l){3-5}
+training noise & best epoch & validation loss & overfitting gap & validation AUC \\
+ & & \textit{(left panel)} & \textit{(middle panel)} & \textit{(right panel)} \\
 \midrule
-Gaussian & 50 & 0.4350 & 0.8790 & $+0.0146$ \\
-measured & 51 & 0.4639 & 0.8621 & $+0.0249$ \\
+Gaussian & 50 & 0.4350 & $+0.0146$ & 0.8790 \\
+measured & 51 & 0.4639 & $+0.0249$ & 0.8621 \\
 \bottomrule
 \end{tabular}
 \end{center}

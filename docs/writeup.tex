@@ -328,7 +328,9 @@ best epoch.
 \begin{figure}[h]
 \centering
 \includegraphics[width=\textwidth]{figures/fig4_training_curves.png}
-\caption{Left: loss, solid for held-out validation and dashed for training. The
+\caption{Circles mark each arm's lowest validation loss, which is the point early
+stopping selected and where its weights were kept; the same epoch is marked in all
+three panels. Left: loss, solid for held-out validation and dashed for training. The
 dotted line marks the 8 epochs originally used; the shaded region is where the
 curves have flattened. Middle: the difference between the two, which is where the
 overfitting shows. Right: detection performance, which flattens by about epoch 30.}

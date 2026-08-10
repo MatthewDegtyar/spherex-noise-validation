@@ -13,6 +13,7 @@ import pandas as pd
 import matplotlib
 matplotlib.use("Agg")
 import matplotlib.pyplot as plt
+from matplotlib.lines import Line2D
 
 root = Path(__file__).resolve().parent.parent
 fig_dir = root / "docs/figures"
@@ -68,8 +69,13 @@ if cur is not None:
         ax[0].set_title("Loss. Solid: validation, dashed: training")
         # widen the y-range downward so the legend has clear space under the data
         d0, d1 = ax[0].get_ylim()
-        ax[0].set_ylim(d0 - 0.30 * (d1 - d0), d1)
-        ax[0].legend(frameon=False, loc="lower left")
+        ax[0].set_ylim(d0 - 0.42 * (d1 - d0), d1)
+        marker_key = Line2D([], [], marker="o", color="none", mfc="0.55",
+                            mec="k", mew=1.1, ms=11,
+                            label="lowest validation loss\n(where early stopping selected)")
+        h, l = ax[0].get_legend_handles_labels()
+        ax[0].legend(h + [marker_key], l + [marker_key.get_label()],
+                     frameon=False, loc="lower left")
         y0, y1 = ax[0].get_ylim()
         ax[0].text(46, y1 - 0.02 * (y1 - y0), "plateau",
                    fontsize=15, va="top", ha="center", alpha=0.55)

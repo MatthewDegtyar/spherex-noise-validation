@@ -326,11 +326,10 @@ best epoch.
 \begin{figure}[h]
 \centering
 \includegraphics[width=\textwidth]{figures/fig4_training_curves.png}
-\caption{Solid lines are held-out validation loss, dashed lines are training loss.
-The dotted vertical line marks the 8 epochs originally used. Both arms are still
-improving well past that point, reaching their best validation loss around epoch 50.
-Beyond the optimum the training loss keeps falling while validation loss rises,
-which is the signature of overfitting.}
+\caption{Left: loss, solid for held-out validation and dashed for training. The
+dotted line marks the 8 epochs originally used; the shaded region is where the
+curves have flattened. Middle: the difference between the two, which is where the
+overfitting shows. Right: detection performance, which flattens by about epoch 30.}
 \end{figure}
 
 \begin{center}
@@ -344,11 +343,30 @@ measured & 51 & 0.4639 & 0.8621 & $+0.0249$ \\
 \end{tabular}
 \end{center}
 
-So 8 epochs was roughly six times too short. Overfitting does eventually appear:
-past the optimum, validation loss climbs by 5.6\% and 2.6\% respectively over the
-following twelve epochs. Reassuringly, both arms bottom out at almost the same
-epoch even though each was allowed to stop independently, so the original common
-schedule was not quietly favouring one side.
+So 8 epochs was well short of where the curves flatten. Two qualifications are
+needed on that table, though, and the middle panel of the figure is what makes them
+visible.
+
+\textit{The optimum is a plateau, not a point.} Validation loss falls until about
+epoch 30 and then stops falling. Fitting a trend to the epochs after the recorded
+best gives a slope consistent with zero for both arms ($p = 0.21$ and $p = 0.83$),
+so the exact argmin at epoch 50 or 51 is the lowest point of a noisy flat region
+rather than a sharp minimum. Any training length from roughly 30 to 60 epochs is
+equivalent, and an earlier draft of this document overstated the case by reporting
+that validation loss ``climbs'' past the optimum. It does not, to within the scatter
+of the measurement.
+
+\textit{Overfitting is real, but it shows in the gap rather than in the validation
+loss.} The distance between validation and training loss widens steadily and
+unambiguously, from $+0.004$ to $+0.017$ for the Gaussian arm and from $+0.006$ to
+$+0.028$ for the measured arm, comparing epochs 5 to 15 against epochs 45 and later.
+That is a four to fivefold increase and it is monotonic. The model is progressively
+fitting its training set better than it fits data it has not seen, which is the
+definition of overfitting, but the effect is not yet large enough to push validation
+loss back up.
+
+Both arms flatten at almost the same epoch even though each was allowed to stop
+independently, so the original common schedule was not quietly favouring one side.
 
 \subsection{Does the headline number depend on this}
 
@@ -371,6 +389,11 @@ Both curves flatten. The Gaussian arm settles near $2.97\times$ by epoch 30 and 
 not move again, so this is not an unbounded drift that would keep eroding the result
 with more training. The gap between the two never closes: its narrowest value, at
 the optimum, is $2.14\times$.
+
+This flattening lines up with the previous subsection. Validation loss stops falling
+near epoch 30, detection performance stops improving near epoch 30, and the
+false-alarm ratio stops moving near epoch 30. Three independent measurements agree
+on where the training saturates.
 
 What does not survive is the precision of the original figure. An earlier version of
 this document quoted $3.6\times$ and $1.1\times$, measured at 8 epochs, which is

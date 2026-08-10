@@ -34,40 +34,43 @@ def have(name):
 cur = have("early_stopping_curve.csv")
 summ = have("early_stopping_summary.csv")
 if cur is not None:
-    fig, ax = plt.subplots(1, 2, figsize=(11.5, 4.3))
+    fig, ax = plt.subplots(1, 3, figsize=(15, 4.3))
 
     for sim, g in cur.groupby("simulator"):
         g = g.sort_values("epoch")
         c = COL[sim]
-        ax[0].plot(g.epoch, g.train_loss, color=c, lw=1.3, ls="--", alpha=0.65)
-        ax[0].plot(g.epoch, g.val_loss, color=c, lw=1.9, label=LBL[sim])
+        ax[0].plot(g.epoch, g.train_loss, color=c, lw=1.2, ls="--", alpha=0.6)
+        ax[0].plot(g.epoch, g.val_loss, color=c, lw=1.8, label=LBL[sim])
+        ax[1].plot(g.epoch, g.val_loss - g.train_loss, color=c, lw=1.8, label=LBL[sim])
+        ax[2].plot(g.epoch, g.val_auc, color=c, lw=1.8, label=LBL[sim])
         if summ is not None:
             b = summ[summ.simulator == sim].iloc[0]
-            ax[0].plot(b.best_epoch, b.best_val_loss, "o", color=c, ms=8,
+            ax[0].plot(b.best_epoch, b.best_val_loss, "o", color=c, ms=7,
                        mec="k", mew=0.8, zorder=5)
-            ax[0].annotate(f"best: epoch {int(b.best_epoch)}",
-                           (b.best_epoch, b.best_val_loss),
-                           textcoords="offset points", xytext=(6, -14),
-                           fontsize=8.5, color=c)
-        ax[1].plot(g.epoch, g.val_auc, color=c, lw=1.9, label=LBL[sim])
-        if summ is not None:
-            b = summ[summ.simulator == sim].iloc[0]
-            ax[1].plot(b.best_epoch, b.val_auc_at_best, "o", color=c, ms=8,
+            ax[2].plot(b.best_epoch, b.val_auc_at_best, "o", color=c, ms=7,
                        mec="k", mew=0.8, zorder=5)
 
-    ax[0].axvline(8, color="k", lw=1.0, ls=":", alpha=0.7)
-    ax[0].text(8.8, ax[0].get_ylim()[1] * 0.985, "the 8 epochs\noriginally used",
-               fontsize=8.2, va="top")
-    ax[0].set_xlabel("training epoch")
-    ax[0].set_ylabel("loss")
-    ax[0].set_title("Solid: held-out validation.  Dashed: training")
-    ax[0].legend(fontsize=8.5, frameon=False)
+    # shade the plateau: validation loss shows no significant trend past ~epoch 30
+    for a_ in ax:
+        a_.axvspan(30, cur.epoch.max(), color="k", alpha=0.055, lw=0)
+        a_.axvline(8, color="k", lw=1.0, ls=":", alpha=0.7)
 
-    ax[1].axvline(8, color="k", lw=1.0, ls=":", alpha=0.7)
+    ax[0].set_xlabel("training epoch"); ax[0].set_ylabel("loss")
+    ax[0].set_title("Loss. Solid: validation, dashed: training")
+    ax[0].legend(fontsize=8, frameon=False)
+    ax[0].text(31, ax[0].get_ylim()[1]*0.97, "plateau", fontsize=8, va="top", alpha=0.6)
+    ax[0].text(8.6, ax[0].get_ylim()[1]*0.97, "8 epochs\n(first version)",
+               fontsize=7.8, va="top")
+
     ax[1].set_xlabel("training epoch")
-    ax[1].set_ylabel("validation AUC (higher is better)")
-    ax[1].set_title("Detection performance keeps improving to ~epoch 50")
-    ax[1].legend(fontsize=8.5, frameon=False, loc="lower right")
+    ax[1].set_ylabel("validation loss minus training loss")
+    ax[1].set_title("The overfitting signal: this gap widens")
+    ax[1].axhline(0, color="k", lw=0.8, alpha=0.5)
+    ax[1].legend(fontsize=8, frameon=False, loc="upper left")
+
+    ax[2].set_xlabel("training epoch"); ax[2].set_ylabel("validation AUC")
+    ax[2].set_title("Detection performance flattens by ~epoch 30")
+    ax[2].legend(fontsize=8, frameon=False, loc="lower right")
 
     plt.tight_layout()
     plt.savefig(fig_dir / "fig4_training_curves.png", dpi=150)

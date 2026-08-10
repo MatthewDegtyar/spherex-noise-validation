@@ -1,0 +1,7 @@
+numpy>=1.23
+scipy>=1.10
+pandas>=2.0
+astropy>=6.0
+torch>=2.0
+# only needed for scripts/01_extract.py (regenerating data from the archive)
+astroquery>=0.4.7

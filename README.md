@@ -1,0 +1,175 @@
+# Validating a space telescope's published error bars
+
+NASA's [SPHEREx](https://www.jpl.nasa.gov/missions/spherex/) publishes a per-pixel
+uncertainty estimate alongside every image it releases. This repository tests
+whether that estimate is right, and measures what it costs a machine-learning
+detection pipeline when it isn't.
+
+Two results, both reproducible from the scripts here:
+
+**1. A detection threshold tuned on Gaussian noise misfires on real sky data.**
+A small CNN was trained to find point sources in image cutouts, with its detection
+threshold calibrated to allow a 1% false-alarm rate on simulated Gaussian noise.
+Run against real SPHEREx blank sky it fired **3.6× more false detections than
+allowed**, because real sky data carries heavier tails than a Gaussian. Rebuilding
+the training data from noise statistics measured off the telescope cut the error
+to **1.1×**.
+
+**2. An apparent 8% discrepancy with the published uncertainties was not real.**
+Measured across 110,767 source-free cutouts, the noise appeared narrower than the
+published error bars implied. Before reporting that, the measurement tool was run
+against synthetic data of known width — and **the tool itself reads 1.8% low on
+ideal input, and up to 20% low on spatially correlated input**. The apparent
+discrepancy is within the tool's own bias, so no pipeline error is claimed.
+
+---
+
+## The idea in one equation
+
+For each pixel, form
+
+```
+z = (IMAGE − ZODI) / sqrt(VARIANCE)
+```
+
+where `IMAGE` is the measured brightness, `ZODI` the modelled zodiacal foreground,
+and `VARIANCE` the pipeline's own published uncertainty. On blank sky the true
+source flux is zero, so:
+
+> **If the published VARIANCE is correct, then z ~ N(0,1) exactly.**
+
+This makes the null hypothesis fully specified and testable. The "Gaussian
+simulator" used in result 1 is therefore not a strawman — it is the instrument's
+own claim about its noise, written as a distribution.
+
+---
+
+## Quick start
+
+```bash
+pip install -r requirements.txt
+
+python scripts/02_measure.py     # measure the real noise
+python scripts/03_nulltest.py    # validate the measurement tool  (no data needed)
+python scripts/04_simtoreal.py   # the CNN experiment
+```
+
+A sample of real SPHEREx data (`data/D1_blocks.npz`, 19,304 blank-sky cutouts) ships
+with the repository, so all three run out of the box. `scripts/03_nulltest.py` is
+entirely synthetic and needs no data at all.
+
+To regenerate from the archive:
+
+```bash
+python scripts/01_extract.py --detector 1 --epochs 4   # needs awscli
+```
+
+---
+
+## Results
+
+### Real noise, D1
+
+| quantity | measured | value under a correct noise model |
+|---|---|---|
+| robust width | 0.9159 [0.9137, 0.9184] | 1.0 |
+| excess kurtosis | 13.16 [11.76, 14.51] | 0 |
+| fraction beyond 5σ | 0.137% | 0.0000573% |
+| outlier rate (\|z\|>20) | 0.0163% | ~0 |
+
+### Null test — the measurement tool on input of known width
+
+| input | true width | recovered | bias |
+|---|---|---|---|
+| pure N(0,1) | 1.0000 | 0.9824 | 1.8% low |
+| correlated, 0.5 px | 1.0000 | 0.9727 | 2.7% low |
+| correlated, 1.0 px | 1.0000 | 0.8980 | 10.2% low |
+| correlated, 1.5 px | 1.0000 | 0.8028 | 19.7% low |
+
+Measured SPHEREx widths across all six detectors run 0.9159–0.9991, i.e. at or near
+what the tool returns on noise that is correct by construction. **Three of six
+detectors sit at or above the 0.9824 null.**
+
+Part of this is derivable. Centring each block on its own median costs a degree of
+freedom; using the influence function of the median gives
+
+```
+Var(xᵢ − m) = σ²·[1 − (2 − π/2)/n]
+```
+
+which at n = 64 predicts a standard-deviation ratio of 0.99664, against 0.99619
+from Monte Carlo. A further MAD-specific term is calibrated numerically. The
+1.4826 consistency constant itself is unbiased (0.99962 on 4×10⁶ draws), locating
+the entire bias in the centring step.
+
+### Sim-to-real
+
+| amplitude | simulator | target FPR | realised on real data | ratio |
+|---|---|---|---|---|
+| 3σ | naive Gaussian | 1% | 2.85% | 2.85× |
+| 3σ | calibrated | 1% | 0.95% | 0.95× |
+| 5σ | naive Gaussian | 1% | 3.73% | 3.73× |
+| 5σ | calibrated | 1% | 0.92% | 0.92× |
+| 8σ | naive Gaussian | 1% | 4.12% | 4.12× |
+| 8σ | calibrated | 1% | 1.33% | 1.33× |
+
+Means: **naive 3.57×, calibrated 1.07×**. The inflation grows as the threshold
+tightens (2.85 → 3.73 → 4.12), which is the expected signature of a tail mismatch:
+a threshold is a statement about a tail, so misstating the tail gets worse the
+further into it you go.
+
+---
+
+## What is deliberately not claimed
+
+- **That the sensor produces these tails.** The cutouts passed source masking, but
+  whether the residual tail is detector physics or faint undetected astrophysical
+  signal is unresolved. Faint sources add flux and so predict a positive skew;
+  five of six detectors show that, but D1 — the one used here — runs the other way
+  at 29.3% positive. `scripts/02_measure.py` prints this. The false-alarm
+  consequence holds regardless of origin, so the claim is about the data.
+- **That the pipeline over-estimates its uncertainties.** See the null test.
+- **That the calibrated simulator is a faithful noise model.** It matches width and
+  outlier rate but undershoots kurtosis by about 2× — the Student-t `ν` floor binds
+  at 4.5 because the kurtosis diverges at ν = 4. `scripts/04_simtoreal.py` prints
+  the fidelity table rather than hiding it.
+
+## Known limitations
+
+1. One detector, one sky field, four exposures.
+2. One CNN architecture, one seed, no hyperparameter search.
+3. Three source amplitudes; the quoted 3.6× and 1.1× are means and the spread is
+   real (2.85–4.12 and 0.92–1.33).
+4. Neither simulator reproduces spatial correlation, for which there is independent
+   evidence in this data.
+5. Sources are injected with an analytic Gaussian PSF rather than the mission PSF
+   cube. Applied identically to both arms, so it does not bias the comparison, but
+   absolute completeness is not mission-accurate.
+6. The correlated-noise null uses Gaussian-smoothed white noise — a convenient
+   correlation model, not a measured SPHEREx kernel. It establishes the direction
+   and rough scale of the bias, not its exact value.
+
+## Layout
+
+```
+spherex_noise/
+  flags.py       FLAGS bit semantics, transcribed from the Explanatory Supplement
+  extract.py     L2 reading, the z statistic, blank-sky block extraction
+  stats.py       robust width, winsorized kurtosis, block bootstrap
+  nulltest.py    validation of the measurement tool against known input
+  simtoreal.py   simulators, CNN, threshold calibration
+scripts/         01 extract, 02 measure, 03 null test, 04 sim-to-real
+data/            D1_blocks.npz (ships), plus manifests written by 01
+results/         CSV and JSON outputs
+docs/SOURCES.md  every external fact with its citation
+```
+
+## Data
+
+All inputs are public and require no credentials. SPHEREx Level-2 images come from
+`s3://nasa-irsa-spherex/` (IRSA). See `docs/SOURCES.md` for the full citation list,
+including which facts were read directly from primary sources and which were not.
+
+## License
+
+MIT

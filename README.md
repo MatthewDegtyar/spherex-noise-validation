@@ -26,6 +26,16 @@ against synthetic data of known width — and **the tool itself reads 1.8% low o
 ideal input, and up to 20% low on spatially correlated input**. The apparent
 discrepancy is within the tool's own bias, so no pipeline error is claimed.
 
+A short write-up of the whole thing, aimed at a reader with no astronomy
+background, is in **[docs/writeup.pdf](docs/writeup.pdf)**.
+
+![real noise vs Gaussian](docs/figures/fig1_distribution.png)
+
+*Real SPHEREx blank sky (red) against a Gaussian of the same width (blue). The
+cores are indistinguishable. On a log scale the tails separate by a factor of
+roughly a thousand past 5 sigma, and a detection threshold is a statement about
+exactly that part of the distribution.*
+
 ---
 
 ## The idea in one equation
@@ -67,6 +77,19 @@ To regenerate from the archive:
 ```bash
 python scripts/01_extract.py --detector 1 --epochs 4   # needs awscli
 ```
+
+---
+
+## How the data is prepared
+
+![blank sky selection](docs/figures/fig3_funnel.png)
+
+About 7% of pixels survive into the sample. 70% pass the flag tests, but only a
+tenth of those sit inside an 8x8 cutout where all 64 pixels are clean. Requiring a
+fully clean contiguous cutout does real work beyond flag filtering: it selects sky
+that is genuinely blank. `SOURCE` (30% of pixels) is excluded as astrophysical
+signal; `OUTLIER` is kept, because it is defined against `VARIANCE` and dropping it
+would bias a test *of* `VARIANCE` toward agreement.
 
 ---
 
@@ -113,6 +136,8 @@ the entire bias in the centring step.
 
 ### Sim-to-real
 
+![false alarm rates](docs/figures/fig2_results.png)
+
 At the validated optimum (50 epochs):
 
 | amplitude | simulator | target FPR | realised on real data | ratio |
@@ -127,7 +152,21 @@ At the validated optimum (50 epochs):
 Means: **naive 2.97×, calibrated 1.39×**, so correcting the noise model roughly
 halves the calibration error.
 
+### Choosing the training length
+
+![training curves](docs/figures/fig4_training_curves.png)
+
+Circles mark each arm's lowest validation loss, the point early stopping selected.
+The first version of this experiment used 8 epochs, chosen by guess; the curves show
+that was well short of where they flatten. Validation loss does not significantly
+rise past the optimum (post-optimum slopes give p = 0.21 and p = 0.83), so the best
+epoch is the low point of a noisy plateau rather than a sharp minimum. Overfitting
+is real but shows in the middle panel: the gap between validation and training loss
+widens four to fivefold and does so monotonically.
+
 ### Sensitivity to training length
+
+![epoch sensitivity](docs/figures/fig5_epoch_sensitivity.png)
 
 | epochs | Gaussian | measured | gap |
 |---|---|---|---|
@@ -188,7 +227,7 @@ spherex_noise/
 scripts/         01 extract, 02 measure, 03 null test, 04 sim-to-real, 05 figures
 data/            D1_blocks.npz (ships), plus manifests written by 01
 results/         CSV and JSON outputs
-docs/            writeup.pdf, SOURCES.md, figures/
+docs/            writeup.pdf (the full write-up), SOURCES.md, figures/
 ```
 
 ## Data

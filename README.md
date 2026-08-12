@@ -68,8 +68,10 @@ python scripts/03_nulltest.py    # validate the measurement tool  (no data neede
 python scripts/04_simtoreal.py   # the CNN experiment
 ```
 
-A sample of real SPHEREx data (`data/D1_blocks.npz`, 19,304 blank-sky cutouts) ships
-with the repository, so all three run out of the box. `scripts/03_nulltest.py` is
+Real SPHEREx data ships with the repository, so everything runs out of the box:
+`data/D1_blocks.npz` (19,304 cutouts, camera D1) for the network experiment, and
+`data/all_detectors_blocks.npz` (110,767 cutouts, all six cameras) for the noise
+measurement. Run `python scripts/12_all_detectors.py` for the per-camera table. `scripts/03_nulltest.py` is
 entirely synthetic and needs no data at all.
 
 To regenerate from the archive:
@@ -118,9 +120,20 @@ comparison but were not run through the network experiment.
 | correlated, 1.0 px | 1.0000 | 0.8980 | 10.2% low |
 | correlated, 1.5 px | 1.0000 | 0.8028 | 19.7% low |
 
-Measured SPHEREx widths across all six detectors run 0.9159–0.9991, i.e. at or near
-what the tool returns on noise that is correct by construction. **Three of six
-detectors sit at or above the 0.9824 null.**
+Measured SPHEREx widths across all six cameras run 0.9159–0.9991, i.e. at or near
+what the tool returns on noise that is correct by construction. Two of six sit at or
+above the 0.9824 null (D3 0.9991, D4 0.9854) and a third, D2 at 0.9814, is within
+0.001 of it with a confidence interval that spans it. Reproduce with
+`scripts/12_all_detectors.py`.
+
+| camera | width | vs null | tail % positive |
+|---|---|---|---|
+| D1 | 0.9159 [0.9137, 0.9184] | below | 29.3% |
+| D2 | 0.9814 [0.9790, 0.9835] | CI spans null | 77.6% |
+| D3 | 0.9991 [0.9962, 1.0019] | **above** | 84.3% |
+| D4 | 0.9854 [0.9820, 0.9889] | **above** | 65.7% |
+| D5 | 0.9277 [0.9254, 0.9301] | below | 64.8% |
+| D6 | 0.9394 [0.9379, 0.9408] | below | 74.8% |
 
 Part of this is derivable. Centring each block on its own median costs a degree of
 freedom; using the influence function of the median gives
@@ -225,7 +238,7 @@ spherex_noise/
   nulltest.py    validation of the measurement tool against known input
   simtoreal.py   simulators, CNN, threshold calibration
 scripts/         01 extract, 02 measure, 03 null test, 04 sim-to-real, 05 figures
-data/            D1_blocks.npz (ships), plus manifests written by 01
+data/            D1_blocks.npz, all_detectors_blocks.npz (both ship)
 results/         CSV and JSON outputs
 docs/            writeup.pdf (the full write-up), SOURCES.md, figures/
 ```

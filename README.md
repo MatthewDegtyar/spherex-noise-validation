@@ -153,12 +153,13 @@ the error bars in their favour.
 
 ### What the real noise looks like
 
-All measurements below use **camera D1**, one of SPHEREx's six detector arrays,
-covering roughly 0.75–1.11 µm at 6.2 arcsec per pixel, over four exposures of the
-North Ecliptic Pole deep field. The other five cameras were measured for width but
-were not run through the network experiment.
+The noise itself was measured on **all six** of SPHEREx's detector arrays — 110,767
+source-free cutouts, four exposures each of the North Ecliptic Pole deep field. The
+network experiment that follows uses **camera D1 only** (0.75–1.11 µm, 6.2 arcsec per
+pixel, 19,304 cutouts), so the table immediately below is D1's numbers; the per-camera
+table further down covers all six.
 
-| what was measured | on real sky | if the error bars were right | plain reading |
+| what was measured | on real sky (D1) | if the error bars were right | plain reading |
 |---|---|---|---|
 | typical spread of the noise | 0.9159 [0.9137, 0.9184] | 1.0 | noise looks ~8% smaller than advertised |
 | how heavy the tails are | 13.16 [11.76, 14.51] | 0 | far more freak pixels than a bell curve allows |
@@ -269,8 +270,9 @@ optimal. Those numbers are corrected above.
 - **That the sensor itself produces these heavy tails.** The cutouts passed source
   masking, but whether the leftover tail is detector physics or faint undetected
   galaxies is unresolved. Faint galaxies add light, so they predict a tail skewed
-  bright; five of six cameras show that, but D1 — the one used here — runs the other
-  way at 29.3%. `scripts/02_measure.py` prints this. The false-alarm consequence
+  bright; five of six cameras show that, but D1 — the one the network experiment
+  runs on — goes the other way at 29.3%. `scripts/02_measure.py` prints this. The
+  false-alarm consequence
   holds either way, so the claim is about the data, not its cause.
 - **That the mission overstates its uncertainties.** See the ruler check above.
 - **That the calibrated simulator is a faithful noise model.** It matches width and
@@ -280,8 +282,10 @@ optimal. Those numbers are corrected above.
 
 ## Known limitations
 
-1. One camera (D1, 0.75–1.11 µm), one patch of sky (North Ecliptic Pole), four
-   exposures. D1 is not guaranteed to represent the other five.
+1. The noise measurement covers all six cameras, but only one patch of sky (North
+   Ecliptic Pole) and four exposures each — so it does not speak to how the noise
+   varies across the sky or over the mission. The network experiment is narrower
+   still: camera D1 alone, which is not guaranteed to represent the other five.
 2. One network architecture, one random seed, no hyperparameter search. Training
    length was validated (scripts 06 and 08); nothing else was.
 3. Three source brightnesses. The quoted 2.97× and 1.39× are averages, and the

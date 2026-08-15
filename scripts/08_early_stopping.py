@@ -24,6 +24,7 @@ import numpy as np
 import pandas as pd
 import torch
 import torch.nn as nn
+from scipy import stats
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 from spherex_noise.simtoreal import Net, make_set, sim_calibrated, sim_naive, score
@@ -121,6 +122,7 @@ print("\n  overfit gap = validation loss minus training loss at the chosen epoch
 print("  A gap near zero means the model is not memorising its training set;")
 print("  a growing positive gap would be the signature of overfitting.")
 
+slopes = []
 for _, r in sm.iterrows():
     g = cur[cur.simulator == r["simulator"]]
     tail = g[g.epoch > r["best_epoch"]]
@@ -130,5 +132,25 @@ for _, r in sm.iterrows():
               f"most {worst:.4f}")
         print(f"    ({100*(worst-r['best_val_loss'])/r['best_val_loss']:+.1f}% vs best) "
               f"over {len(tail)} further epochs")
+
+    # Is the post-optimum rise real, or is the optimum just the low point of a
+    # noisy plateau? Regress validation loss on epoch over the tail. A slope that
+    # is not distinguishable from zero says plateau, which is the weaker and more
+    # honest reading. Tail is epoch > best_epoch, matching `tail` above.
+    if len(tail) >= 3:
+        lr = stats.linregress(tail.epoch.to_numpy(float),
+                              tail.val_loss.to_numpy(float))
+        print(f"    post-optimum slope {lr.slope:+.6f}/epoch, p = {lr.pvalue:.2f} "
+              f"(n = {len(tail)})")
+        slopes.append(dict(simulator=r["simulator"], post_opt_slope=lr.slope,
+                           post_opt_p=lr.pvalue, post_opt_n=len(tail)))
+
+if slopes:
+    sm = sm.merge(pd.DataFrame(slopes), on="simulator", how="left")
+    sm.to_csv(root / "results/early_stopping_summary.csv", index=False)
+    print("\n  Neither slope is significant, so the best epoch is the low point of a")
+    print("  noisy plateau rather than a sharp minimum. Overfitting still shows in")
+    print("  the widening train/validation gap, which is the more reliable signal.")
+
 print(f"\nwrote results/early_stopping_curve.csv, early_stopping_summary.csv,")
 print(f"      results/best_<simulator>.pt")

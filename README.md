@@ -56,8 +56,8 @@ Rebuilding the training noise from statistics measured off the actual telescope
 
 > Both figures are quoted at the training length that a held-out check identified as
 > best (50 passes over the data). Across 4 to 50 passes the textbook version ranges
-> 2.97–3.89× and the measured version 0.91–1.39×. `scripts/07` and `scripts/09`
-> produce that curve.
+> 2.97–3.89× and the measured version 0.91–1.39×. `scripts/07` sweeps the shorter
+> lengths, `scripts/10` reruns at the optimum, and `scripts/09` draws the figures.
 
 ### 2. An apparent 8% discrepancy turned out not to be real
 
@@ -239,11 +239,15 @@ which training was stopped.
 
 The first version of this experiment trained for 8 passes, chosen by guess; the
 curves show that was well short of where performance flattens. Performance does not
-significantly *degrade* past the best point either (p = 0.21 and p = 0.83), so the
-optimum is the low point of a noisy plateau rather than a sharp peak. The network
-does memorise its training data — that shows in the middle panel, where the gap
-between training and held-out performance widens four- to fivefold, and does so
-steadily.
+significantly *degrade* past the best point either — fitting a line to everything
+after it gives p = 0.83 for the textbook arm and p = 0.21 for the calibrated one,
+neither distinguishable from flat. So the optimum is the low point of a noisy
+plateau rather than a sharp peak. The network does memorise its training data — that
+shows in the middle panel, where the gap between training and held-out performance
+grows about fourfold for the textbook arm (0.005 to 0.020) and from roughly zero to
+0.035 for the calibrated one. The trend is upward throughout but not monotonic; it
+falls back on about a third of individual passes. `scripts/08_early_stopping.py`
+prints both slopes.
 
 ### Does the answer depend on that choice?
 
@@ -256,6 +260,10 @@ steadily.
 | 16 | 3.18× | 1.29× | 2.47× |
 | 30 | 2.98× | 1.28× | 2.32× |
 | **50** (best) | **2.97×** | **1.39×** | **2.14×** |
+
+The first four rows come from `scripts/07_epoch_sensitivity.py`
+(`results/epoch_sensitivity.csv`); the 50-pass row is a separate rerun at the
+validated optimum, `scripts/10_at_optimum.py` (`results/simtoreal_fpr_50ep.csv`).
 
 Both curves flatten by pass 30. The textbook version never gets near its target and
 the gap never closes — so **the qualitative result is robust, and the precise number

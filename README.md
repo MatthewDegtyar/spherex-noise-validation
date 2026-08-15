@@ -195,8 +195,7 @@ interval that spans it. Reproduce with `scripts/12_all_detectors.py`.
 | D5 | 0.9277 [0.9254, 0.9301] | below | 64.8% |
 | D6 | 0.9394 [0.9379, 0.9408] | below | 74.8% |
 
-<details>
-<summary><b>Where the tool's 1.8% bias comes from</b> (for the statistically inclined)</summary>
+### Where the tool's 1.8% bias comes from
 
 Part of it is derivable rather than empirical. Centring each block on its own median
 costs a degree of freedom; the influence function of the median gives
@@ -209,8 +208,6 @@ which at n = 64 predicts a standard-deviation ratio of 0.99664, against 0.99619 
 Monte Carlo. A further MAD-specific term is calibrated numerically. The 1.4826
 consistency constant itself is unbiased (0.99962 on 4×10⁶ draws), which locates the
 entire bias in the centring step.
-
-</details>
 
 ### What the wrong noise model costs
 
